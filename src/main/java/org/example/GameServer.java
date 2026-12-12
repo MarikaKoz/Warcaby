@@ -170,7 +170,7 @@ public class GameServer {
     }
 
     public static void main(String[] args) throws IOException {
-        GameServer server = new GameServer(5000);
+        GameServer server = new GameServer(12345);
         server.start();
     }
 }
