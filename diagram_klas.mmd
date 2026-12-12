@@ -1,0 +1,157 @@
+classDiagram
+    direction TB
+
+    namespace model {
+        class Color {
+            <<enumeration>>
+            WHITE
+            BLACK
+            +opposite() Color
+        }
+
+        class Piece {
+            -Color color
+            +Piece(Color color)
+            +getColor() Color
+            +toSymbol() char
+        }
+
+        class Field {
+            -Position position
+            -Piece piece
+            +Field(Position position)
+            +isDark() boolean
+            +isEmpty() boolean
+            +getPiece() Piece
+            +setPiece(Piece piece) void
+            +getPosition() Position
+        }
+
+        class Board {
+            +int SIZE$
+            -Field[][] fields
+            +Board()
+            +initialize() void
+            +getField(Position pos) Field
+            +applyMove(Move move) void
+            +snapshot() String
+        }
+
+        class Position {
+            -int row
+            -int column
+            +Position(int row, int column)
+            +getRow() int
+            +getColumn() int
+            +fromNotation(String s)$ Position
+            +isValid() boolean
+        }
+
+        class Move {
+            -Position from
+            -Position to
+            +Move(Position from, Position to)
+            +getFrom() Position
+            +getTo() Position
+        }
+    }
+
+    namespace rules {
+        class MoveValidator {
+            +isValid(Board board, Move move, Color color) boolean
+        }
+    }
+
+    namespace game {
+        class Game {
+            -Board board
+            -MoveValidator validator
+            -Color currentTurn
+            +Game()
+            +play(Color player, Move move) boolean
+            +getCurrentTurn() Color
+            +getBoardSnapshot() String
+        }
+    }
+
+    namespace network {
+        class Protocol {
+            +parseMove(String s)$ Move
+            +formatState(String snapshot, Color turn)$ String
+        }
+    }
+
+    namespace server {
+        class GameServer {
+            -int port
+            -Game game
+            -List~ClientHandler~ clients
+            +start() void
+            +handleMove(ClientHandler client, String message) void
+            +broadcast(String message) void
+            +main(String[] args)$ void
+        }
+
+        class ClientHandler {
+            -Socket socket
+            -Color color
+            -GameServer server
+            +run() void
+            +send(String message) void
+            +getColor() Color
+        }
+    }
+
+    namespace client {
+        class GameClient {
+            -String host
+            -int port
+            -ConsoleView view
+            -Socket socket
+            -PrintWriter out
+            -BufferedReader in
+            -boolean running
+            +GameClient(String host, int port, ConsoleView view)
+            +connect() void
+            +sendMove(String move) void
+            +receiveMessages() void
+            +close() void
+            +main(String[] args)$ void
+        }
+
+        class ConsoleView {
+            -int BOARD_SIZE$
+            -Scanner scanner
+            +displayBoard(String snapshot) void
+            +formatBoard(String snapshot) String
+            +displayMessage(String message) void
+            +readMove() String
+            +normalizeMove(String rawInput) String
+        }
+    }
+
+    %% Relacje w modelu
+    Board "1" *-- "64" Field : zawiera
+    Field "1" --> "1" Position : ma pozycję
+    Field "1" o-- "0..1" Piece : przechowuje
+    Piece --> Color : ma kolor
+    Move "1" --> "2" Position : from / to
+
+    %% Relacje w logice gry
+    Game "1" *-- "1" Board : zarządza
+    Game "1" *-- "1" MoveValidator : używa
+    Game --> Color : currentTurn
+    MoveValidator ..> Board : sprawdza
+    MoveValidator ..> Move : waliduje
+
+    %% Relacje sieciowe i serwerowe
+    GameServer "1" *-- "1" Game : fasada gry
+    GameServer "1" o-- "0..2" ClientHandler : obsługuje
+    ClientHandler --> GameServer : przekazuje ruchy
+    ClientHandler --> Color : przypisany kolor
+    GameServer ..> Protocol : parsuje i formatuje
+    Protocol ..> Move : tworzy
+
+    %% Relacje po stronie klienta
+    GameClient "1" *-- "1" ConsoleView : wyświetla w
+    GameClient ..> ClientHandler : TCP (gniazdo)
