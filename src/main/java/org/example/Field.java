@@ -3,7 +3,6 @@ package org.example;
 import java.util.Objects;
 
 /*
-Rola w architekturze (Model stanu):
 Klasa łączy niezmienną pozycję (Position) z aktualnym stanem zajętości
 przez pionek (Piece), ukrywając regułę wyznaczania koloru pola przed
 pozostałymi warstwami systemu.
