@@ -6,16 +6,16 @@ import java.io.InputStreamReader;
 import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-
+// odpowiada za komunikację z klientem w osobnym wątku, obsługującym ruchy gracza i wysyłającym odpowiedzi serwera
 public class ClientHandler implements Runnable {
-
+    // Obsługa komunikacji z klientem w osobnym wątku
     private final Socket socket;
     private final Color color;
     private final GameServer server;
 
     private final BufferedReader reader;
     private final PrintWriter writer;
-
+    // Konstruktor klasy ClientHandler, inicjalizuje gniazdo, kolor gracza i serwer, a także strumienie wejścia i wyjścia dla komunikacji z klientem
     public ClientHandler(Socket socket, Color color, GameServer server)
             throws IOException {
 
@@ -29,7 +29,7 @@ public class ClientHandler implements Runnable {
         writer = new PrintWriter(
             socket.getOutputStream(), true, StandardCharsets.UTF_8);
     }
-
+    // Metoda run() implementuje logikę obsługi komunikacji z klientem, odczytuje wiadomości od klienta i przekazuje je do serwera w celu obsługi ruchów w grze
     @Override
     public void run() {
         try {
@@ -45,7 +45,7 @@ public class ClientHandler implements Runnable {
             server.disconnect(this);
         }
     }
-
+    // Metoda send() wysyła wiadomość do klienta i zwraca true, jeśli wysyłanie powiodło się, lub false w przypadku błędu połączenia
     public boolean send(String message) {
         writer.println(message);
         return !writer.checkError();
@@ -54,7 +54,7 @@ public class ClientHandler implements Runnable {
     public Color getColor() {
         return color;
     }
-
+    // Metoda close() zamyka gniazdo klienta i obsługuje wyjątki związane z zamykaniem połączenia
     public void close() {
         try {
             socket.close();

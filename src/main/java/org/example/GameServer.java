@@ -17,20 +17,20 @@ public class GameServer {
 
     public GameServer(int port) {
         this.port = port;
-        this.game = new Game();
+        this.game = new Game(); // nowa rozgrywka przy każdym uruchomieniu serwera
     }
 
     // Uruchomienie serwera i przyjęcie dwóch graczy
     public void start() throws IOException {
-        try (ServerSocket listener = new ServerSocket(port)) {
+        try (ServerSocket listener = new ServerSocket(port)) { // utworzenie gniazda serwera
             serverSocket = listener;
 
             System.out.println("Server started on port " + port);
 
-            addPlayer(listener.accept(), Color.WHITE);
+            addPlayer(listener.accept(), Color.WHITE); // oczekiwanie na pierwszego gracza, metoda accept() blokuje wątek do momentu połączenia klienta
             addPlayer(listener.accept(), Color.BLACK);
 
-        } catch (IOException e) {
+        } catch (IOException e) { // obsługa wyjątków związanych z gniazdem serwera
             synchronized (this) {
                 if (!finished) {
                     disconnect(null);
@@ -43,7 +43,7 @@ public class GameServer {
     // Przypisanie kolorów i rozpoczęcie gry
     private synchronized void addPlayer(Socket socket, Color color)
             throws IOException {
-
+        // Jeśli sesja została zakończona, zamknij gniazdo i zakończ metodę
         if (finished) {
             socket.close();
             return;
@@ -66,7 +66,7 @@ public class GameServer {
 
             if (sendTo(white, "COLOR WHITE")
                     && sendTo(black, "COLOR BLACK")) {
-                broadcast(Protocol.formatState(
+                broadcast(Protocol.formatState( // wysłanie stanu gry do obu graczy
                     game.getBoardSnapshot(),
                     game.getCurrentTurn()
                 ));
@@ -74,7 +74,7 @@ public class GameServer {
         }
 
         if (!finished) {
-            new Thread(client).start();
+            new Thread(client).start(); // uruchomienie wątku obsługującego komunikację z klientem, client handler implementuje interfejs Runnable, więc można go uruchomić w osobnym wątku
         }
     }
 
@@ -84,7 +84,7 @@ public class GameServer {
             return;
         }
 
-        if (black == null) {
+        if (black == null) { // jeśli czarny gracz nie jest jeszcze połączony, wyślij komunikat oczekiwania do białego gracza
             sendTo(client, "WAIT");
             return;
         }
@@ -97,7 +97,7 @@ public class GameServer {
             sendTo(client, "ERROR Invalid move format");
             return;
         }
-
+        // Przekazanie ruchu do obiektu Game w celu sprawdzenia poprawności i wykonania ruchu, a następnie wysłanie odpowiednich komunikatów do graczy w zależności od wyniku
         Game.MoveResult result = game.play(client.getColor(), move);
 
         switch (result) {
@@ -117,7 +117,7 @@ public class GameServer {
                 break;
         }
     }
-
+    // Wysłanie wiadomości do klienta i obsługa błędów połączenia
     private boolean sendTo(ClientHandler client, String message) {
         if (!client.send(message)) {
             disconnect(client);
@@ -143,7 +143,7 @@ public class GameServer {
         }
 
         finished = true;
-
+        // Zamknięcie gniazd klientów i wysłanie komunikatu o rozłączeniu do drugiego gracza, jeśli jest połączony
         if (white != null) {
             if (client != null && white != client) {
                 white.send("ERROR Opponent disconnected");
@@ -162,7 +162,7 @@ public class GameServer {
             if (serverSocket != null) {
                 serverSocket.close();
             }
-        } catch (IOException e) {
+        } catch (IOException e) { 
             System.out.println("Error closing server");
         }
 

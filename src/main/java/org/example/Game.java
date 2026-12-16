@@ -1,5 +1,5 @@
 package org.example;
-
+// klasa Game reprezentuje logikę gry w warcaby, zarządza planszą, sprawdza poprawność ruchów i przechowuje informacje o aktualnym graczu
 public class Game {
 
     private final Board board;
@@ -18,7 +18,7 @@ public class Game {
         validator = new MoveValidator();
         currentTurn = Color.WHITE;
     }
-
+    // moveresult oddziela logike gry od logiki serwera, zwracając wynik ruchu, który może być sukcesem, błędem związanym z kolejnością ruchów lub niepoprawnym ruchem
     // Sprawdzenie i wykonanie ruchu
     public MoveResult play(Color player, Move move) {
         if (player != currentTurn) {

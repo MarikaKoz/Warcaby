@@ -1,56 +1,81 @@
 package org.example;
 
+import java.util.Objects;
+
 public class MoveValidator {
 
-    /*
-    Sprawdza, czy zadany ruch wykonany przez gracza o podanym kolorze jest poprawny
-    na aktualnej planszy, nie modyfikuje stanu planszy.
-    */
-    public boolean isValid(Board board, Move move, Color color) {
-        if (board == null || move == null || color == null) {
-            return false;
-        }
+    private final MoveStrategy strategy;
 
+    // Domyślna strategia
+    public MoveValidator() {
+        this(new BasicMoveStrategy());
+    }
+
+    // Wybór strategii
+    public MoveValidator(MoveStrategy strategy) {
+        this.strategy = Objects.requireNonNull(strategy);
+    }
+
+    // Sprawdzenie poprawności ruchu
+    public boolean isValid(Board board, Move move, Color color) {
+        return board != null && move != null && color != null && validPositions(move) && validFields(board, move, color) && strategy.isValid(board, move, color);
+    }
+
+    // Sprawdzenie współrzędnych
+    private boolean validPositions(Move move) {
         Position from = move.getFrom();
         Position to = move.getTo();
 
-        if (from == null || to == null || !from.isValid() || !to.isValid()) {
-            return false;
+        return from != null && to != null && from.isValid() && to.isValid();
+    }
+
+    // Sprawdzenie pól i koloru pionka
+    private boolean validFields(Board board, Move move, Color color) {
+        Field source = board.getField(move.getFrom());
+        Field target = board.getField(move.getTo());
+        Piece piece = source.getPiece();
+
+        return source.isDark() && target.isDark() && target.isEmpty() && piece != null && piece.getColor() == color;
+    }
+
+    // Interfejs strategii
+    public interface MoveStrategy {
+        boolean isValid(Board board, Move move, Color color);
+    }
+
+    // Strategia obecnego wariantu warcabów
+    private static class BasicMoveStrategy implements MoveStrategy {
+
+        @Override
+        public boolean isValid(Board board, Move move, Color color) {
+            Position from = move.getFrom();
+            Position to = move.getTo();
+
+            int rowDiff = to.getRow() - from.getRow();
+            int colDiff = to.getColumn() - from.getColumn();
+
+            return normalMove(rowDiff, colDiff, color) || captureMove(board, from, to, rowDiff, colDiff, color);
         }
 
-        Field sourceField = board.getField(from);
-        Field targetField = board.getField(to);
-
-        // Oba pola muszą być ciemne, a pole docelowe musi być puste
-        if (!sourceField.isDark() || !targetField.isDark() || !targetField.isEmpty()) {
-            return false;
+        // Zwykły ruch o jedno pole po przekątnej do przodu
+        private boolean normalMove(int rowDiff, int colDiff, Color color) {
+            return Math.abs(colDiff) == 1 && ((color == Color.WHITE && rowDiff == -1) || (color == Color.BLACK && rowDiff == 1));
         }
 
-        // na polu startowym musi stać pionek należący do gracza wykonującego ruch
-        Piece piece = sourceField.getPiece();
-        if (piece == null || piece.getColor() != color) {
-            return false;
+        // Pojedyncze bicie o dwa pola w obu kierunkach
+        private boolean captureMove(Board board, Position from, Position to, int rowDiff, int colDiff, Color color) {
+            return Math.abs(rowDiff) == 2 && Math.abs(colDiff) == 2 && hasOpponent(board, from, to, color);
         }
 
-        int rowDiff = to.getRow() - from.getRow();
-        int colDiff = to.getColumn() - from.getColumn();
-
-        // Zwykły ruch o 1 pole po przekątnej do przodu
-        if (Math.abs(rowDiff) == 1 && Math.abs(colDiff) == 1) {
-            int expectedRowDirection = (color == Color.WHITE) ? -1 : 1;
-            return rowDiff == expectedRowDirection;
-        }
-
-        // bicie pojedyncze o 2 pola po przekątnej (do przodu lub do tyłu)
-        if (Math.abs(rowDiff) == 2 && Math.abs(colDiff) == 2) {
+        // Sprawdzenie, czy pomiędzy polami znajduje się pionek przeciwnika
+        private boolean hasOpponent(Board board, Position from, Position to, Color color) {
             int midRow = (from.getRow() + to.getRow()) / 2;
             int midCol = (from.getColumn() + to.getColumn()) / 2;
-            Field midField = board.getField(new Position(midRow, midCol));
 
+            Field midField = board.getField(new Position(midRow, midCol));
             Piece jumpedPiece = midField.getPiece();
+
             return jumpedPiece != null && jumpedPiece.getColor() == color.opposite();
         }
-
-        return false;
     }
 }
