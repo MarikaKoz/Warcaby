@@ -7,19 +7,15 @@ import java.io.OutputStreamWriter;
 import java.io.PrintWriter;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.util.Objects;
 
 /*
 Klient sieciowy gry w warcaby komunikujący się z serwerem przez gniazdo TCP.
 
-Asynchroniczny klient sieciowy:
-Odbieranie komunikatów z serwera odbywa się w dedykowanym wątku w tle
-(receiveMessages()), podczas gdy główny wątek aplikacji odczytuje
-ruchy użytkownika z konsoli i wysyła je do serwera (sendMove(String)).
-Dzięki temu stan planszy i komunikaty pojawiają się natychmiast, bez blokowania wejścia.
-Klasa pośredniczy między warstwą transportową (TCP, UTF-8) a widokiem (ConsoleView),
-parsując komunikaty protokołu (STATE, COLOR, WAIT, ERROR)
+Pośredniczy między serwerem a widokiem (ConsoleView).
+Odbiór wiadomości działa w osobnym wątku w tle, dzięki czemu komunikaty z serwera
+wyświetlają się natychmiast, bez blokowania wpisywania ruchów w konsoli.
  */
+
 public class GameClient {
     private static final String DEFAULT_HOST = "localhost";
     private static final int DEFAULT_PORT = 12345;
@@ -38,9 +34,9 @@ public class GameClient {
     z przekazanego widoku.
      */
     public GameClient(String host, int port, ConsoleView view) {
-        this.host = Objects.requireNonNull(host, "Host nie może być null");
+        this.host = host;
         this.port = port;
-        this.view = Objects.requireNonNull(view, "Widok nie może być null");
+        this.view = view;
     }
 
     /*
