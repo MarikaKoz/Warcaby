@@ -1,5 +1,7 @@
 package org.example;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 public class MoveValidator {
@@ -8,7 +10,7 @@ public class MoveValidator {
 
     // Domyślna strategia
     public MoveValidator() {
-        this(new BasicMoveStrategy());
+        this(new ClassicMoveStrategy());
     }
 
     // Wybór strategii
@@ -18,64 +20,94 @@ public class MoveValidator {
 
     // Sprawdzenie poprawności ruchu
     public boolean isValid(Board board, Move move, Color color) {
-        return board != null && move != null && color != null && validPositions(move) && validFields(board, move, color) && strategy.isValid(board, move, color);
+        return move != null && getLegalMoves(board, color).contains(move);
     }
 
-    // Sprawdzenie współrzędnych
-    private boolean validPositions(Move move) {
-        Position from = move.getFrom();
-        Position to = move.getTo();
+    // Lista legalnych ruchów
+    public List<Move> getLegalMoves(Board board, Color color) {
+        if (board == null || color == null) {
+            return List.of();
+        }
 
-        return from != null && to != null && from.isValid() && to.isValid();
-    }
-
-    // Sprawdzenie pól i koloru pionka
-    private boolean validFields(Board board, Move move, Color color) {
-        Field source = board.getField(move.getFrom());
-        Field target = board.getField(move.getTo());
-        Piece piece = source.getPiece();
-
-        return source.isDark() && target.isDark() && target.isEmpty() && piece != null && piece.getColor() == color;
+        return strategy.getLegalMoves(board, color);
     }
 
     // Interfejs strategii
     public interface MoveStrategy {
-        boolean isValid(Board board, Move move, Color color);
+        List<Move> getLegalMoves(Board board, Color color);
     }
 
-    // Strategia obecnego wariantu warcabów
-    private static class BasicMoveStrategy implements MoveStrategy {
+    // Strategia klasycznych warcabów
+    private static class ClassicMoveStrategy implements MoveStrategy {
+
+        private final CaptureSearch captureSearch = new CaptureSearch();
+        private static final int[] DIRECTIONS = {-1, 1};
 
         @Override
-        public boolean isValid(Board board, Move move, Color color) {
-            Position from = move.getFrom();
-            Position to = move.getTo();
+        public List<Move> getLegalMoves(Board board, Color color) {
+            List<Move> normalMoves = new ArrayList<>();
+            List<Move> captures = new ArrayList<>();
+            int maxCaptures = 0;
 
-            int rowDiff = to.getRow() - from.getRow();
-            int colDiff = to.getColumn() - from.getColumn();
+            // Sprawdzenie wszystkich pionków gracza
+            for (int row = 0; row < 8; row++) {
+                for (int col = 0; col < 8; col++) {
+                    Position from = new Position(row, col);
+                    Field field = board.getField(from);
+                    Piece piece = field.getPiece();
 
-            return normalMove(rowDiff, colDiff, color) || captureMove(board, from, to, rowDiff, colDiff, color);
+                    if (!field.isDark() || piece == null || piece.getColor() != color) {
+                        continue;
+                    }
+
+                    // Wybór najdłuższych sekwencji bić
+                    for (Move move : captureSearch.findCaptures(board, from)) {
+                        int count = move.getPath().size() - 1;
+
+                        if (count > maxCaptures) {
+                            captures.clear();
+                            maxCaptures = count;
+                        }
+
+                        if (count == maxCaptures) {
+                            captures.add(move);
+                        }
+                    }
+
+                    addNormalMoves(board, from, piece, normalMoves);
+                }
+            }
+
+            // Bicie jest obowiązkowe
+            return captures.isEmpty() ? normalMoves : captures;
         }
 
-        // Zwykły ruch o jedno pole po przekątnej do przodu
-        private boolean normalMove(int rowDiff, int colDiff, Color color) {
-            return Math.abs(colDiff) == 1 && ((color == Color.WHITE && rowDiff == -1) || (color == Color.BLACK && rowDiff == 1));
-        }
+        // Generowanie ruchów bez bicia
+        private void addNormalMoves(Board board, Position from, Piece piece, List<Move> moves) {
+            int forward = piece.getColor() == Color.WHITE ? -1 : 1;
+            int maxDistance = piece.isKing() ? 7 : 1;
 
-        // Pojedyncze bicie o dwa pola w obu kierunkach
-        private boolean captureMove(Board board, Position from, Position to, int rowDiff, int colDiff, Color color) {
-            return Math.abs(rowDiff) == 2 && Math.abs(colDiff) == 2 && hasOpponent(board, from, to, color);
-        }
+            for (int rowDir : DIRECTIONS) {
+                if (!piece.isKing() && rowDir != forward) {
+                    continue;
+                }
 
-        // Sprawdzenie, czy pomiędzy polami znajduje się pionek przeciwnika
-        private boolean hasOpponent(Board board, Position from, Position to, Color color) {
-            int midRow = (from.getRow() + to.getRow()) / 2;
-            int midCol = (from.getColumn() + to.getColumn()) / 2;
+                for (int colDir : DIRECTIONS) {
+                    for (int distance = 1; distance <= maxDistance; distance++) {
+                        Position to = new Position(
+                            from.getRow() + rowDir * distance,
+                            from.getColumn() + colDir * distance
+                        );
 
-            Field midField = board.getField(new Position(midRow, midCol));
-            Piece jumpedPiece = midField.getPiece();
+                        // Koniec ruchu przy przeszkodzie lub brzegu
+                        if (!to.isValid() || !board.getField(to).isEmpty()) {
+                            break;
+                        }
 
-            return jumpedPiece != null && jumpedPiece.getColor() == color.opposite();
+                        moves.add(new Move(from, to));
+                    }
+                }
+            }
         }
     }
 }

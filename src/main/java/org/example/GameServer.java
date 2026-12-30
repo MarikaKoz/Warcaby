@@ -3,11 +3,13 @@ package org.example;
 import java.io.IOException;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.List;
 
 public class GameServer {
 
     private final int port;
     private final Game game;
+    private final Bot bot;
 
     private ServerSocket serverSocket;
     private ClientHandler white;
@@ -15,22 +17,33 @@ public class GameServer {
 
     private boolean finished = false;
 
+    // Domyślny tryb dla dwóch graczy
     public GameServer(int port) {
-        this.port = port;
-        this.game = new Game(); // nowa rozgrywka przy każdym uruchomieniu serwera
+        this(port, false);
     }
 
-    // Uruchomienie serwera i przyjęcie dwóch graczy
+    // Wybór trybu gry
+    public GameServer(int port, boolean botMode) {
+        this.port = port;
+        this.game = new Game();
+        this.bot = botMode ? new Bot() : null;
+    }
+
+    // Uruchomienie serwera
     public void start() throws IOException {
-        try (ServerSocket listener = new ServerSocket(port)) { // utworzenie gniazda serwera
+        try (ServerSocket listener = new ServerSocket(port)) {
             serverSocket = listener;
 
             System.out.println("Server started on port " + port);
 
-            addPlayer(listener.accept(), Color.WHITE); // oczekiwanie na pierwszego gracza, metoda accept() blokuje wątek do momentu połączenia klienta
-            addPlayer(listener.accept(), Color.BLACK);
+            addPlayer(listener.accept(), Color.WHITE);
 
-        } catch (IOException e) { // obsługa wyjątków związanych z gniazdem serwera
+            // Drugi klient tylko w trybie dla dwóch graczy
+            if (bot == null) {
+                addPlayer(listener.accept(), Color.BLACK);
+            }
+
+        } catch (IOException e) {
             synchronized (this) {
                 if (!finished) {
                     disconnect(null);
@@ -43,7 +56,7 @@ public class GameServer {
     // Przypisanie kolorów i rozpoczęcie gry
     private synchronized void addPlayer(Socket socket, Color color)
             throws IOException {
-        // Jeśli sesja została zakończona, zamknij gniazdo i zakończ metodę
+
         if (finished) {
             socket.close();
             return;
@@ -60,52 +73,63 @@ public class GameServer {
 
         if (color == Color.WHITE) {
             white = client;
-            sendTo(white, "WAIT");
+
+            if (bot == null) {
+                sendTo(white, "WAIT");
+            } else if (sendTo(white, "COLOR WHITE")) {
+                sendState();
+            }
+
         } else {
             black = client;
 
-            if (sendTo(white, "COLOR WHITE")
-                    && sendTo(black, "COLOR BLACK")) {
-                broadcast(Protocol.formatState( // wysłanie stanu gry do obu graczy
-                    game.getBoardSnapshot(),
-                    game.getCurrentTurn()
-                ));
+            if (sendTo(white, "COLOR WHITE") && sendTo(black, "COLOR BLACK")) {
+                sendState();
             }
         }
 
+        // Uruchomienie wątku klienta
         if (!finished) {
-            new Thread(client).start(); // uruchomienie wątku obsługującego komunikację z klientem, client handler implementuje interfejs Runnable, więc można go uruchomić w osobnym wątku
+            new Thread(client).start();
         }
     }
 
-    // Obsługa ruchu otrzymanego od klienta
-    public synchronized void handleMove(ClientHandler client, String message) {
+    // Obsługa poleceń klienta
+    public synchronized void handleMessage(ClientHandler client, String message) {
         if (finished) {
             return;
         }
 
-        if (black == null) { // jeśli czarny gracz nie jest jeszcze połączony, wyślij komunikat oczekiwania do białego gracza
+        // Oczekiwanie na drugiego gracza
+        if (bot == null && black == null) {
             sendTo(client, "WAIT");
+            return;
+        }
+
+        // Obsługa poddania partii
+        if ("RESIGN".equalsIgnoreCase(message.trim())) {
+            game.resign(client.getColor());
+            updateGame();
             return;
         }
 
         Move move;
 
+        // Odczyt ruchu
         try {
             move = Protocol.parseMove(message);
         } catch (IllegalArgumentException e) {
             sendTo(client, "ERROR Invalid move format");
             return;
         }
-        // Przekazanie ruchu do obiektu Game w celu sprawdzenia poprawności i wykonania ruchu, a następnie wysłanie odpowiednich komunikatów do graczy w zależności od wyniku
+
         Game.MoveResult result = game.play(client.getColor(), move);
 
+        // Obsługa wyniku ruchu
         switch (result) {
             case SUCCESS:
-                broadcast(Protocol.formatState(
-                    game.getBoardSnapshot(),
-                    game.getCurrentTurn()
-                ));
+                updateGame();
+                playBot();
                 break;
 
             case NOT_YOUR_TURN:
@@ -115,10 +139,68 @@ public class GameServer {
             case INVALID_MOVE:
                 sendTo(client, "ERROR Invalid move");
                 break;
+
+            case GAME_OVER:
+                sendTo(client, "ERROR Game over");
+                break;
         }
     }
-    // Wysłanie wiadomości do klienta i obsługa błędów połączenia
+
+    // Wykonanie ruchu przez bota
+    private void playBot() {
+        if (finished || bot == null || game.getCurrentTurn() != Color.BLACK) {
+            return;
+        }
+
+        Move move = bot.chooseMove(game.getLegalMoves()).orElse(null);
+
+        if (move != null && game.play(Color.BLACK, move) == Game.MoveResult.SUCCESS) {
+            updateGame();
+        }
+    }
+
+    // Aktualizacja stanu i sprawdzenie wyniku
+    private void updateGame() {
+        sendState();
+
+        if (!finished && game.getStatus() != Game.GameStatus.IN_PROGRESS) {
+            broadcast("END " + game.getStatus());
+            disconnect(null);
+        }
+    }
+
+    // Przygotowanie stanu planszy i legalnych ruchów
+    private void sendState() {
+        if (finished) {
+            return;
+        }
+
+        Color turn = game.getCurrentTurn();
+        String state = Protocol.formatState(game.getBoardSnapshot(), turn);
+        List<Move> moves = game.getLegalMoves();
+
+        sendStateTo(white, state, turn, moves);
+
+        if (!finished && black != null) {
+            sendStateTo(black, state, turn, moves);
+        }
+    }
+
+    // Wysłanie ruchów tylko do gracza mającego turę
+    private void sendStateTo(ClientHandler client, String state, Color turn, List<Move> moves) {
+        if (sendTo(client, state)) {
+            List<Move> legalMoves = client.getColor() == turn ? moves : List.of();
+
+            sendTo(client, Protocol.formatMoves(legalMoves));
+        }
+    }
+
+    // Wysłanie wiadomości do klienta
     private boolean sendTo(ClientHandler client, String message) {
+        if (finished || client == null) {
+            return false;
+        }
+
         if (!client.send(message)) {
             disconnect(client);
             return false;
@@ -127,23 +209,24 @@ public class GameServer {
         return true;
     }
 
-    // Wysłanie wiadomości do obu graczy
+    // Wysłanie wiadomości do połączonych graczy
     public synchronized void broadcast(String message) {
-        if (!finished && white != null && black != null) {
-            if (sendTo(white, message)) {
+        if (!finished && white != null) {
+            if (sendTo(white, message) && black != null) {
                 sendTo(black, message);
             }
         }
     }
 
-    // Zakończenie sesji po rozłączeniu gracza
+    // Zakończenie sesji
     public synchronized void disconnect(ClientHandler client) {
         if (finished) {
             return;
         }
 
         finished = true;
-        // Zamknięcie gniazd klientów i wysłanie komunikatu o rozłączeniu do drugiego gracza, jeśli jest połączony
+
+        // Zamknięcie połączenia białych
         if (white != null) {
             if (client != null && white != client) {
                 white.send("ERROR Opponent disconnected");
@@ -151,6 +234,7 @@ public class GameServer {
             white.close();
         }
 
+        // Zamknięcie połączenia czarnych
         if (black != null) {
             if (client != null && black != client) {
                 black.send("ERROR Opponent disconnected");
@@ -158,19 +242,23 @@ public class GameServer {
             black.close();
         }
 
+        // Zamknięcie gniazda serwera
         try {
             if (serverSocket != null) {
                 serverSocket.close();
             }
-        } catch (IOException e) { 
+        } catch (IOException e) {
             System.out.println("Error closing server");
         }
 
         System.out.println("Game session ended");
     }
 
+    // Uruchomienie wybranego trybu gry
     public static void main(String[] args) throws IOException {
-        GameServer server = new GameServer(12345);
+        boolean botMode = args.length > 0 && args[0].equalsIgnoreCase("bot");
+
+        GameServer server = new GameServer(12345, botMode);
         server.start();
     }
 }
