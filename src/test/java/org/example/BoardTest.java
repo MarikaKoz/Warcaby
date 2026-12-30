@@ -86,4 +86,49 @@ class BoardTest {
         assertThrows(IllegalStateException.class, () -> board.applyMove(new Move(emptyFrom, to)),
                 "Próba wykonania ruchu z pustego pola powinna rzucić IllegalStateException");
     }
+
+    @Test
+    void applyMoveShouldHandleLongJumpByKing() {
+        Position a1 = Position.fromNotation("A1");
+        Position c3 = Position.fromNotation("C3");
+        Position f6 = Position.fromNotation("F6");
+
+        Piece whiteKing = new Piece(Color.WHITE);
+        whiteKing.promote();
+        board.getField(a1).setPiece(whiteKing);
+        board.getField(c3).setPiece(new Piece(Color.BLACK));
+
+        board.applyMove(new Move(a1, f6));
+
+        assertTrue(board.getField(a1).isEmpty());
+        assertTrue(board.getField(c3).isEmpty());
+        Piece moved = board.getField(f6).getPiece();
+        assertNotNull(moved);
+        assertEquals(Color.WHITE, moved.getColor());
+        assertTrue(moved.isKing());
+    }
+
+    @Test
+    void shouldPromotePieceAtEndOfTurnAndReflectKingsInSnapshot() {
+        Position a7 = Position.fromNotation("A7");
+        Position b8 = Position.fromNotation("B8");
+        Position b2 = Position.fromNotation("B2");
+        Position a1 = Position.fromNotation("A1");
+
+        board.getField(a7).setPiece(new Piece(Color.WHITE));
+        board.getField(b2).setPiece(new Piece(Color.BLACK));
+
+        board.applyMove(new Move(a7, b8));
+        board.applyMove(new Move(b2, a1));
+
+        assertTrue(board.getField(b8).getPiece().isKing());
+        assertTrue(board.getField(a1).getPiece().isKing());
+        assertEquals(1, board.countPieces(Color.WHITE));
+        assertEquals(1, board.countPieces(Color.BLACK));
+
+        String snapshot = board.snapshot();
+        assertEquals('w', snapshot.charAt(0 * Board.SIZE + 1)); // B8 = (0,1)
+        assertEquals('b', snapshot.charAt(7 * Board.SIZE + 0)); // A1 = (7,0)
+    }
+
 }

@@ -14,6 +14,19 @@ public class PositionTest {
     }
 
     @Test
+    void shouldCorrectlyConvertNotation() {
+        Position a8 = Position.fromNotation("A8");
+        assertEquals(0, a8.getRow());
+        assertEquals(0, a8.getColumn());
+        assertEquals("A8", a8.toNotation());
+
+        Position h1 = Position.fromNotation("H1");
+        assertEquals(7, h1.getRow());
+        assertEquals(7, h1.getColumn());
+        assertEquals("H1", h1.toNotation());
+    }
+
+    @Test
     public void testValidPosition() {
         assertTrue(new Position(0, 0).isValid());
         assertTrue(new Position(7, 7).isValid());
