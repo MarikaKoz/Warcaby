@@ -5,8 +5,6 @@ import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-//Weryfikacja reguł Iteracji 1: ruchy do przodu, bicie pojedyncze w obu kierunkach
-
 class MoveValidatorTest {
 
     private Board board;
@@ -18,84 +16,218 @@ class MoveValidatorTest {
         validator = new MoveValidator();
     }
 
+    // Zwykłe ruchy po przekątnej do przodu
     @Test
-    void TestRuchowPoPrzekatnych() {
+    void testNormalMoves() {
         board.initialize();
 
-        // Biały pionek: A3 (5,0) -> B4 (4,1)
-        Move whiteMove = new Move(new Position(5, 0), new Position(4, 1));
-        assertTrue(validator.isValid(board, whiteMove, Color.WHITE),
-                "Biały pionek powinien móc ruszyć się o jedno pole po przekątnej do przodu");
-
-        // Czarny pionek: B6 (2,1) -> A5 (3,0)
-        Move blackMove = new Move(new Position(2, 1), new Position(3, 0));
-        assertTrue(validator.isValid(board, blackMove, Color.BLACK),
-                "Czarny pionek powinien móc ruszyć się o jedno pole po przekątnej do przodu");
+        assertTrue(isValid("A3-B4", Color.WHITE));
+        assertTrue(isValid("B6-A5", Color.BLACK));
     }
 
+    // Zakaz cofania zwykłych pionków
     @Test
-    void zapobieganieRuchomDoTylu() {
-        Position whitePos = new Position(4, 1); // B4 (ciemne pole)
-        Position backwardTarget = new Position(5, 0); // A3 (ciemne pole)
-        board.getField(whitePos).setPiece(new Piece(Color.WHITE));
+    void testBackwardMove() {
+        placePiece("B4", Color.WHITE);
+        placePiece("G5", Color.BLACK);
 
-        Move backwardMove = new Move(whitePos, backwardTarget);
-        assertFalse(validator.isValid(board, backwardMove, Color.WHITE),
-                "Zwykły ruch bez bicia do tyłu powinien być niedozwolony");
+        assertFalse(isValid("B4-A3", Color.WHITE));
+        assertFalse(isValid("G5-H6", Color.BLACK));
     }
 
+    // Bicie do przodu i do tyłu
     @Test
-    void BicieDoPrzoduITylu() {
-        // Biały na B4 (4,1), czarne na C5 (3,2) [przód] oraz C3 (5,2) [tył]
-        Position whitePos = new Position(4, 1);
-        board.getField(whitePos).setPiece(new Piece(Color.WHITE));
-        board.getField(new Position(3, 2)).setPiece(new Piece(Color.BLACK));
-        board.getField(new Position(5, 2)).setPiece(new Piece(Color.BLACK));
+    void testCaptureBothDirections() {
+        placePiece("B4", Color.WHITE);
+        placePiece("C5", Color.BLACK);
+        placePiece("C3", Color.BLACK);
 
-        // Bicie do przodu: B4 (4,1) -> D6 (2,3)
-        Move forwardCapture = new Move(whitePos, new Position(2, 3));
-        assertTrue(validator.isValid(board, forwardCapture, Color.WHITE),
-                "Bicie pojedyncze do przodu powinno być dozwolone");
-
-        // Bicie do tyłu: B4 (4,1) -> D2 (6,3)
-        Move backwardCapture = new Move(whitePos, new Position(6, 3));
-        assertTrue(validator.isValid(board, backwardCapture, Color.WHITE),
-                "Bicie pojedyncze do tyłu powinno być dozwolone");
+        assertTrue(isValid("B4-D6", Color.WHITE));
+        assertTrue(isValid("B4-D2", Color.WHITE));
     }
 
+    // Zakaz skakania nad pustym polem i własnym pionkiem
     @Test
-    void ZabronioneSkoki() {
-        Position whitePos = new Position(4, 1); // B4
-        board.getField(whitePos).setPiece(new Piece(Color.WHITE));
+    void testInvalidJump() {
+        placePiece("B4", Color.WHITE);
 
-        // Próba skoku nad pustym polem C5 (3,2) na D6 (2,3)
-        assertFalse(validator.isValid(board, new Move(whitePos, new Position(2, 3)), Color.WHITE),
-                "Skok o 2 pola nad pustym polem jest nielegalny");
+        assertFalse(isValid("B4-D6", Color.WHITE));
 
-        // Próba przeskoczenia własnego pionka na C5 (3,2)
-        board.getField(new Position(3, 2)).setPiece(new Piece(Color.WHITE));
-        assertFalse(validator.isValid(board, new Move(whitePos, new Position(2, 3)), Color.WHITE),
-                "Przeskoczenie własnego pionka jest nielegalne");
+        placePiece("C5", Color.WHITE);
+
+        assertFalse(isValid("B4-D6", Color.WHITE));
     }
 
+    // Zakaz wejścia na zajęte pole
     @Test
-    void NieMozeWejscNaZajetePole() {
-        Position whitePos = new Position(4, 1); // B4
-        Position occupiedTarget = new Position(3, 2); // C5
-        board.getField(whitePos).setPiece(new Piece(Color.WHITE));
-        board.getField(occupiedTarget).setPiece(new Piece(Color.BLACK));
+    void testOccupiedField() {
+        placePiece("B4", Color.WHITE);
+        placePiece("C5", Color.BLACK);
 
-        assertFalse(validator.isValid(board, new Move(whitePos, occupiedTarget), Color.WHITE),
-                "Wejście na zajęte pole bez przeskoku jest nielegalne");
+        assertFalse(isValid("B4-C5", Color.WHITE));
+
+        placePiece("D6", Color.WHITE);
+
+        assertFalse(isValid("B4-D6", Color.WHITE));
     }
 
+    // Ruchy tylko pionkami własnego koloru
     @Test
-    void RuchyTylkoDlaSwojegoKoloru() {
+    void testWrongColor() {
         board.initialize();
-        Move blackPieceMove = new Move(new Position(2, 1), new Position(3, 0));
 
-        assertFalse(validator.isValid(board, blackPieceMove, Color.WHITE),
-                "Biały gracz nie może wykonać ruchu czarnym pionkiem");
+        assertFalse(isValid("B6-A5", Color.WHITE));
+        assertFalse(isValid("A3-B4", Color.BLACK));
     }
 
+    // Obowiązek wykonania bicia
+    @Test
+    void testMandatoryCapture() {
+        placePiece("A3", Color.WHITE);
+        placePiece("E3", Color.WHITE);
+        placePiece("B4", Color.BLACK);
+
+        assertTrue(isValid("A3-C5", Color.WHITE));
+        assertFalse(isValid("E3-F4", Color.WHITE));
+    }
+
+    // Obowiązek zakończenia całej sekwencji bić
+    @Test
+    void testMultipleCapture() {
+        placePiece("A3", Color.WHITE);
+        placePiece("B4", Color.BLACK);
+        placePiece("D6", Color.BLACK);
+
+        assertFalse(isValid("A3-C5", Color.WHITE));
+        assertTrue(isValid("A3-C5-E7", Color.WHITE));
+    }
+
+    // Wybór bicia z największą liczbą zbitych pionków
+    @Test
+    void testMaximumCapture() {
+        placePiece("A3", Color.WHITE);
+        placePiece("G1", Color.WHITE);
+
+        placePiece("B4", Color.BLACK);
+        placePiece("D6", Color.BLACK);
+        placePiece("F2", Color.BLACK);
+
+        assertTrue(isValid("A3-C5-E7", Color.WHITE));
+        assertFalse(isValid("G1-E3", Color.WHITE));
+    }
+
+    // Dopuszczenie równorzędnych ścieżek bicia
+    @Test
+    void testEqualCaptures() {
+        placePiece("A3", Color.WHITE);
+        placePiece("G3", Color.WHITE);
+
+        placePiece("B4", Color.BLACK);
+        placePiece("F4", Color.BLACK);
+
+        assertTrue(isValid("A3-C5", Color.WHITE));
+        assertTrue(isValid("G3-E5", Color.WHITE));
+    }
+
+    // Dalekosiężny ruch damki w obu kierunkach
+    @Test
+    void testKingMove() {
+        placeWhiteKing("E5");
+
+        assertTrue(isValid("E5-B8", Color.WHITE));
+        assertTrue(isValid("E5-H2", Color.WHITE));
+        assertFalse(isValid("E5-E3", Color.WHITE));
+    }
+
+    // Bicie damką i wybór pola lądowania
+    @Test
+    void testKingCapture() {
+        placeWhiteKing("C3");
+        placePiece("E5", Color.BLACK);
+
+        assertTrue(isValid("C3-F6", Color.WHITE));
+        assertTrue(isValid("C3-G7", Color.WHITE));
+        assertTrue(isValid("C3-H8", Color.WHITE));
+
+        assertFalse(isValid("C3-E5", Color.WHITE));
+        assertFalse(isValid("C3-D4", Color.WHITE));
+    }
+
+    // Zakaz przeskoczenia własnego lub dwóch pionków
+    @Test
+    void testKingBlocked() {
+        placeWhiteKing("C3");
+        placePiece("D4", Color.WHITE);
+        placePiece("E5", Color.BLACK);
+
+        assertFalse(isValid("C3-F6", Color.WHITE));
+
+        placePiece("D4", Color.BLACK);
+
+        assertFalse(isValid("C3-F6", Color.WHITE));
+    }
+
+    // Zbite pionki blokują drogę do końca sekwencji
+    @Test
+    void testCapturedPiecesBlock() {
+        placeWhiteKing("C3");
+        placePiece("D4", Color.BLACK);
+        placePiece("B2", Color.BLACK);
+
+        assertTrue(isValid("C3-E5", Color.WHITE));
+        assertTrue(isValid("C3-A1", Color.WHITE));
+
+        assertFalse(isValid("C3-E5-C3", Color.WHITE));
+        assertFalse(isValid("C3-E5-A1", Color.WHITE));
+    }
+
+    // Brak promocji w trakcie bicia wielokrotnego
+    @Test
+    void testNoPromotionDuringCapture() {
+        placePiece("B6", Color.WHITE);
+        placePiece("C7", Color.BLACK);
+        placePiece("E7", Color.BLACK);
+
+        assertTrue(isValid("B6-D8-F6", Color.WHITE));
+        assertFalse(isValid("B6-D8-G5", Color.WHITE));
+    }
+
+    // Sprawdzanie ruchów nie zmienia planszy
+    @Test
+    void testValidationDoesNotModifyBoard() {
+        placePiece("A3", Color.WHITE);
+        placePiece("B4", Color.BLACK);
+        placePiece("D6", Color.BLACK);
+
+        String before = board.snapshot();
+
+        validator.getLegalMoves(board, Color.WHITE);
+        isValid("A3-C5-E7", Color.WHITE);
+
+        assertEquals(before, board.snapshot());
+    }
+
+    // Sprawdzenie ruchu zapisanego w notacji
+    private boolean isValid(String notation, Color color) {
+        return validator.isValid(board, Protocol.parseMove(notation), color);
+    }
+
+    // Ustawienie pionka na planszy
+    private void placePiece(String notation, Color color) {
+        board.getField(Position.fromNotation(notation))
+            .setPiece(new Piece(color));
+    }
+
+    // Przygotowanie białej damki
+    private void placeWhiteKing(String notation) {
+        placePiece("A7", Color.WHITE);
+        board.applyMove(Protocol.parseMove("A7-B8"));
+
+        Field field = board.getField(Position.fromNotation("B8"));
+        Piece king = field.getPiece();
+
+        field.setPiece(null);
+
+        board.getField(Position.fromNotation(notation)).setPiece(king);
+    }
 }
