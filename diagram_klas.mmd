@@ -1,157 +1,257 @@
 classDiagram
     direction TB
 
-    namespace model {
-        class Color {
-            <<enumeration>>
-            WHITE
-            BLACK
-            +opposite() Color
-        }
-
-        class Piece {
-            -Color color
-            +Piece(Color color)
-            +getColor() Color
-            +toSymbol() char
-        }
-
-        class Field {
-            -Position position
-            -Piece piece
-            +Field(Position position)
-            +isDark() boolean
-            +isEmpty() boolean
-            +getPiece() Piece
-            +setPiece(Piece piece) void
-            +getPosition() Position
-        }
-
-        class Board {
-            +int SIZE$
-            -Field[][] fields
-            +Board()
-            +initialize() void
-            +getField(Position pos) Field
-            +applyMove(Move move) void
-            +snapshot() String
-        }
-
-        class Position {
-            -int row
-            -int column
-            +Position(int row, int column)
-            +getRow() int
-            +getColumn() int
-            +fromNotation(String s)$ Position
-            +isValid() boolean
-        }
-
-        class Move {
-            -Position from
-            -Position to
-            +Move(Position from, Position to)
-            +getFrom() Position
-            +getTo() Position
-        }
+    %% === MODEL ===
+    class Color {
+        <<enumeration>>
+        WHITE
+        BLACK
+        +opposite() Color
     }
 
-    namespace rules {
-        class MoveValidator {
-            +isValid(Board board, Move move, Color color) boolean
-        }
+    class Piece {
+        -Color color
+        -boolean king
+        +Piece(Color color)
+        +getColor() Color
+        +isKing() boolean
+        +promote() void
+        +toSymbol() char
     }
 
-    namespace game {
-        class Game {
-            -Board board
-            -MoveValidator validator
-            -Color currentTurn
-            +Game()
-            +play(Color player, Move move) boolean
-            +getCurrentTurn() Color
-            +getBoardSnapshot() String
-        }
+    class Position {
+        -int row
+        -int column
+        +Position(int row, int column)
+        +getRow() int
+        +getColumn() int
+        +isValid() boolean
+        +fromNotation(String notation)$ Position
+        +toNotation() String
+        +equals(Object o) boolean
+        +hashCode() int
+        +toString() String
     }
 
-    namespace network {
-        class Protocol {
-            +parseMove(String s)$ Move
-            +formatState(String snapshot, Color turn)$ String
-        }
+    class Field {
+        -Position position
+        -Piece piece
+        +Field(Position position)
+        +isDark() boolean
+        +isEmpty() boolean
+        +getPiece() Piece
+        +setPiece(Piece piece) void
+        +getPosition() Position
     }
 
-    namespace server {
-        class GameServer {
-            -int port
-            -Game game
-            -List~ClientHandler~ clients
-            +start() void
-            +handleMove(ClientHandler client, String message) void
-            +broadcast(String message) void
-            +main(String[] args)$ void
-        }
-
-        class ClientHandler {
-            -Socket socket
-            -Color color
-            -GameServer server
-            +run() void
-            +send(String message) void
-            +getColor() Color
-        }
+    class Move {
+        -List~Position~ path
+        +Move(Position from, Position to)
+        +Move(List~Position~ path)
+        +getFrom() Position
+        +getTo() Position
+        +getPath() List~Position~
+        +equals(Object o) boolean
+        +hashCode() int
+        +toString() String
     }
 
-    namespace client {
-        class GameClient {
-            -String host
-            -int port
-            -ConsoleView view
-            -Socket socket
-            -PrintWriter out
-            -BufferedReader in
-            -boolean running
-            +GameClient(String host, int port, ConsoleView view)
-            +connect() void
-            +sendMove(String move) void
-            +receiveMessages() void
-            +close() void
-            +main(String[] args)$ void
-        }
-
-        class ConsoleView {
-            -int BOARD_SIZE$
-            -Scanner scanner
-            +displayBoard(String snapshot) void
-            +formatBoard(String snapshot) String
-            +displayMessage(String message) void
-            +readMove() String
-            +normalizeMove(String rawInput) String
-        }
+    class Board {
+        +int SIZE$
+        -Field[][] fields
+        +Board()
+        +initialize() void
+        +getField(Position position) Field
+        +applyMove(Move move) void
+        +snapshot() String
+        +countPieces(Color color) int
     }
 
-    %% Relacje w modelu
+    %% === REGUŁY ===
+    class CaptureSearch {
+        -int[][] DIRECTIONS$
+        +CaptureSearch()
+        +findCaptures(Board board, Position from) List~Move~
+        -search(Board, boolean, Position, Position, Color, List~Position~, Set~Position~, List~Move~) void
+        -isEmpty(Board board, Position start, int row, int col) boolean
+        -isEnemy(Board board, Position start, Position pos, Color enemy, Set~Position~ captured) boolean
+    }
+
+    class MoveValidator {
+        -MoveStrategy strategy
+        +MoveValidator()
+        +MoveValidator(MoveStrategy strategy)
+        +getLegalMoves(Board board, Color color) List~Move~
+        +isValid(Board board, Move move, Color color) boolean
+    }
+
+    class MoveStrategy {
+        <<interface>>
+        +getLegalMoves(Board board, Color color) List~Move~
+    }
+
+    class ClassicMoveStrategy {
+        -CaptureSearch captureSearch
+        +getLegalMoves(Board board, Color color) List~Move~
+    }
+
+    %% === LOGIKA GRY I BOT ===
+    class Game {
+        -Board board
+        -MoveValidator validator
+        -DrawTracker drawTracker
+        -Color currentTurn
+        -GameStatus status
+        +Game()
+        +play(Color player, Move move) MoveResult
+        +getCurrentTurn() Color
+        +getBoardSnapshot() String
+        +getLegalMoves() List~Move~
+        +getStatus() GameStatus
+        +resign(Color player) void
+    }
+
+    class GameStatus {
+        <<enumeration>>
+        IN_PROGRESS
+        WHITE_WIN
+        BLACK_WIN
+        DRAW
+    }
+
+    class MoveResult {
+        <<enumeration>>
+        SUCCESS
+        NOT_YOUR_TURN
+        INVALID_MOVE
+        GAME_OVER
+    }
+
+    class DrawTracker {
+        +record(String snapshot, boolean quietKingMove) void
+        +isDraw() boolean
+    }
+
+    class Bot {
+        -Random random
+        +Bot()
+        +chooseMove(List~Move~ moves) Optional~Move~
+    }
+
+    %% === SIEĆ, SERWER I KLIENT ===
+    class Protocol {
+        +parseMove(String input)$ Move
+        +formatMove(Move move)$ String
+        +formatState(String snapshot, Color turn)$ String
+        +formatMoves(List~Move~ moves)$ String
+        +parseMoves(String payload)$ List~Move~
+    }
+
+    class GameServer {
+        -Game game
+        -Bot bot
+        -List~ClientHandler~ clients
+        +start() void
+        +handleMove(ClientHandler client, String message) void
+        +broadcast(String message) void
+        +main(String[] args)$ void
+    }
+
+    class ClientHandler {
+        -Socket socket
+        -Color color
+        -GameServer server
+        +run() void
+        +send(String message) void
+        +getColor() Color
+    }
+
+    class Runnable {
+        <<interface>>
+        +run() void
+    }
+
+    class GameClient {
+        -GuiView view
+        +connect() void
+        +sendMove(Move move) void
+        +receiveMessages() void
+        +close() void
+        +main(String[] args)$ void
+    }
+
+    class GuiView {
+        -Consumer~Move~ onMove
+        -Runnable onResign
+        -JButton[][] squares
+        -JLabel colorLabel
+        -JLabel turnLabel
+        -JLabel messageLabel
+        -JButton resignButton
+        -Color myColor
+        -Color currentTurn
+        -String lastSnapshot
+        -List~Move~ availableMoves
+        -List~Position~ selectedPrefix
+        -boolean waitingForServer
+        -boolean active
+        -boolean gameFinished
+        +GuiView(Consumer~Move~ onMove, Runnable onResign)
+        +setColor(Color color) void
+        +displayMessage(String message) void
+        +updateState(String snapshot, Color turn, List~Move~ moves) void
+        +finish(Game.GameStatus status) void
+        +disableInput() void
+        -initUI() void
+        -handleSquareClick(Position clicked) void
+        -isBoardInteractive() boolean
+        -refreshBoard() void
+        +filterMovesByPrefix(List~Move~ moves, List~Position~ prefix)$ List~Move~
+        +getNextPositions(List~Move~ moves, List~Position~ prefix)$ Set~Position~
+    }
+
+    %% === RELACJE ===
+    %% Model
     Board "1" *-- "64" Field : zawiera
     Field "1" --> "1" Position : ma pozycję
     Field "1" o-- "0..1" Piece : przechowuje
     Piece --> Color : ma kolor
-    Move "1" --> "2" Position : from / to
+    Move "1" --> "2..*" Position : path (from / to)
+    Board ..> Move : wykonuje
+    Board ..> Color : liczy piony
 
-    %% Relacje w logice gry
+    %% Reguły i wzorzec Strategy
+    MoveValidator "1" o-- "1" MoveStrategy : strategia
+    ClassicMoveStrategy ..|> MoveStrategy : implementuje
+    ClassicMoveStrategy "1" *-- "1" CaptureSearch : szuka bić
+    CaptureSearch ..> Board : przeszukuje
+    CaptureSearch ..> Move : tworzy ścieżki
+    MoveValidator ..> Board : sprawdza
+    MoveValidator ..> Move : waliduje / zwraca
+
+    %% Logika gry i bot
     Game "1" *-- "1" Board : zarządza
     Game "1" *-- "1" MoveValidator : używa
+    Game "1" *-- "1" DrawTracker : śledzi remisy
+    Game "1" *-- "1" GameStatus : enum wewnątrz
+    Game "1" *-- "1" MoveResult : enum wewnątrz
     Game --> Color : currentTurn
-    MoveValidator ..> Board : sprawdza
-    MoveValidator ..> Move : waliduje
+    Game ..> Move : przetwarza
+    Bot ..> Move : losuje
 
-    %% Relacje sieciowe i serwerowe
-    GameServer "1" *-- "1" Game : fasada gry
+    %% Serwer, klient, protokół i GUI
+    GameServer "1" *-- "1" Game : zarządza
+    GameServer "1" o-- "0..1" Bot : tryb bot
     GameServer "1" o-- "0..2" ClientHandler : obsługuje
-    ClientHandler --> GameServer : przekazuje ruchy
-    ClientHandler --> Color : przypisany kolor
     GameServer ..> Protocol : parsuje i formatuje
-    Protocol ..> Move : tworzy
-
-    %% Relacje po stronie klienta
-    GameClient "1" *-- "1" ConsoleView : wyświetla w
-    GameClient ..> ClientHandler : TCP (gniazdo)
+    ClientHandler ..|> Runnable : implementuje
+    ClientHandler --> GameServer : przekazuje polecenia
+    ClientHandler --> Color : kolor gracza
+    GameClient "1" *-- "1" GuiView : aktualizuje
+    GameClient ..> Protocol : parsuje i formatuje
+    GameClient ..> GameServer : TCP (UTF-8)
+    Protocol ..> Move : konwertuje
+    Protocol ..> Color : formatuje turę
+    GuiView --> Color : myColor / currentTurn
+    GuiView ..> Move : wybór ścieżki / callback
+    GuiView ..> GameStatus : finish(...)
