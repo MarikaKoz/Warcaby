@@ -37,6 +37,7 @@ public class GuiView {
     private final List<Position> selectedPrefix = new ArrayList<>();
     private boolean waitingForServer = false;
     private boolean active = true;
+    private boolean gameFinished = false;
 
     public GuiView(Consumer<Move> onMove, Runnable onResign) {
         this.onMove = onMove;
@@ -143,6 +144,9 @@ public class GuiView {
             this.selectedPrefix.clear();
             this.waitingForServer = false;
             turnLabel.setText("Tura: " + colorName(turn));
+            if (!gameFinished) {
+            this.active = true;
+            }
             refreshBoard();
         });
     }
@@ -153,6 +157,7 @@ public class GuiView {
                 return;
             }
             this.active = false;
+            this.gameFinished = true;
             this.selectedPrefix.clear();
             turnLabel.setText("Koniec gry");
             messageLabel.setText(switch (status) {
